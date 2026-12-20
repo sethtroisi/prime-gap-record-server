@@ -33,6 +33,7 @@ app.config["SECRET_KEY"] = SECRET_KEY
 
 RECORDS_FN = "records.txt"
 SUBMISSIONS_FN = "submissions.txt"
+ERROR_LOG_FN = "failed_submissions.txt"
 ALL_SQL_FN = "prime-gap-list/allgaps.sql"
 GAPS_DB_FN = "prime-gap-list/gaps.db"
 
@@ -60,7 +61,7 @@ TRUSTED_DISCOVERER = (
     "MrtnRaab", "RobSmith", "S.Troisi",
     "DStevens", "MJandJKA", "MJPC&JKA",
     "RSMJ&JKA", "AndreasH", "A.Renyer",
-    "VGautier", "PDeGeest",
+    "VGautier", "PDeGeest", "A.Garg",
 )
 
 def num_digits(n):
@@ -120,11 +121,13 @@ def gap_worker(coord):
     time.sleep(2)
     print("Gap Worker running")
 
+
     while True:
         coord.current[0] = None
 
         batch = coord.queue.get()
         verified = []
+        failed = []
         for index, item in enumerate(batch, 1):
             gap_size, start, improved, line_fmt, sql_insert = item
             human = sql_insert[-1]
@@ -153,6 +156,8 @@ def gap_worker(coord):
 
                 status = "Verified! ({:.1f}s)".format(end_t - start_t)
                 verified.append(item)
+            else:
+                failed.append((human, discoverer, status))
 
             coord.recent.append((gap_size, human, status))
 
@@ -160,6 +165,11 @@ def gap_worker(coord):
                 coord.client_size.value -= 1
 
             print("       line:", line_fmt)
+
+        if failed:
+            with open(ERROR_LOG_FN, "a") as f:
+                for h, d, s in failed:
+                    f.write(f"failed {d} {h} {s}\n")
 
         if not verified:
             continue
